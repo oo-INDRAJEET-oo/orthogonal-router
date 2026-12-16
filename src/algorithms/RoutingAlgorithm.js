@@ -21,7 +21,8 @@
 //   starts exactly at `start`, ends exactly at `end`, every segment is axis-aligned, and no point
 //   is repeated or lies on a straight line between its neighbours.
 //
-// When no path exists, throw an Error whose message is "No path found to the target cell."
+// When no path exists, throw RouterError(ErrorCode.NO_PATH, message) from utils/RouterError.js. Any other error is
+// reported to the caller as a RouterError with code ALGORITHM_ERROR.
 class RoutingAlgorithm {
 
     findPath(problem) {

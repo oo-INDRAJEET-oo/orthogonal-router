@@ -20,6 +20,7 @@ See [Current limits](#current-limits) for what is not supported yet.
 - [Nodes](#nodes)
 - [Connection lines](#connection-lines)
 - [Relations](#relations)
+- [Reading state](#reading-state)
 - [Return shapes](#return-shapes)
 - [Errors](#errors)
 - [Custom routing algorithm](#custom-routing-algorithm)
@@ -197,6 +198,17 @@ Removes all nodes and lines and resets id counters.
 
 `{ nodeId1, nodeId2 }` for undirected lines, `{ outgoingNodeId, incomingNodeId }` for directed lines.
 
+## Reading state
+
+All readers return copies in graph-local coordinates; changing them does not affect the router. Unknown ids throw `NODE_NOT_FOUND` / `CONN_LINE_NOT_FOUND`.
+
+| Method | Returns |
+|---|---|
+| `getNode(nodeId)` | `{ nodeId, x, y, width, height, connLineIds }` |
+| `getAllNodes()` | array of the above |
+| `getConnLine(connLineId)` | `{ connLineId, firstNodeId, secondNodeId, lineWidth, isUniDirectional, turnPoints }` (`firstNodeId` is the outgoing node when `isUniDirectional`) |
+| `getAllConnLines()` | array of the above |
+
 ## Return shapes
 
 ```js
@@ -210,18 +222,35 @@ Removes all nodes and lines and resets id counters.
 { updatedConnLines: { [connLineId]: Point[] } | string[] }
 ```
 
-Read state directly from `router.nodeList` and `router.connLineList` if you need to render or save it (`xPosition`, `yPosition`, `width`, `height`, `turnPoints`, `lineWidth`, `isUniDirectional`). Treat them as read-only.
+Use the readers in [Reading state](#reading-state) to render or save state.
 
 ## Errors
 
-All failures are thrown as `Error`. There are no error codes yet; errors from a custom routing implementation propagate to the caller.
+Every deliberate failure is thrown as a `RouterError` (exported, with `ErrorCode`). Check `error.code`, not the message.
 
-| Situation | Message contains |
+```js
+import { RouterError, ErrorCode } from 'orthogonal-router';
+
+try {
+  router.updateNodePosition(nodeId, x, y);
+} catch (error) {
+  if (error instanceof RouterError && error.code === ErrorCode.NODE_OVERLAP) { /* snap back */ }
+}
+```
+
+| Code | Situation |
 |---|---|
-| No route found by the built-in algorithm | `No path found to the target cell.` |
-| Node overlaps another | `overlaps with node` |
-| Node outside the graph | `exceeds graph bounds` |
-| Unknown node / line | `does not exist` |
+| `INVALID_ARGUMENT` | Malformed option, id, dimension or flag |
+| `UNSUPPORTED_SHAPE` | `noOfEdges` is not `4` |
+| `NODE_NOT_FOUND` | Unknown node |
+| `CONN_LINE_NOT_FOUND` | Unknown conn line |
+| `DUPLICATE_ID` | Node or conn line id already taken |
+| `NODE_OVERLAP` | Node would overlap another node |
+| `OUT_OF_BOUNDS` | Node or connection point outside the graph |
+| `SELF_CONNECTION` | A node connected to itself |
+| `NO_PATH` | No route exists |
+| `INVALID_ROUTE` | Supplied or computed turn points break the route contract |
+| `ALGORITHM_ERROR` | A custom algorithm threw another error (original in `error.cause`) |
 
 Mutating calls that re-route (`addNode`, `updateNodePosition`, `updateConnLineList`) restore the previous state when they throw.
 
@@ -238,7 +267,7 @@ const router = new GraphRouter({
 });
 ```
 
-Your `routingAlgorithm.findPath(problem)` receives graph-local `start` and `end` points, `bounds`, `startNodeId`, `endNodeId`, `bufferMargin`, `nodes`, and `connLines` (existing lines to avoid). Return turn points starting and ending at the exact node centers, with axis-aligned segments and endpoint directions `start` and `end`. Throw an `Error` if no route exists. The full contract is in [RoutingAlgorithm.js](../src/algorithms/RoutingAlgorithm.js).
+Your `routingAlgorithm.findPath(problem)` receives graph-local `start` and `end` points, `bounds`, `startNodeId`, `endNodeId`, `bufferMargin`, `nodes`, and `connLines` (existing lines to avoid). Return turn points starting and ending at the exact node centers, with axis-aligned segments and endpoint directions `start` and `end`. When no route exists, throw `new RouterError(ErrorCode.NO_PATH, message)`; any other thrown error reaches the caller as `ALGORITHM_ERROR`. The full contract is in [RoutingAlgorithm.js](../src/algorithms/RoutingAlgorithm.js).
 
 ## Current limits
 

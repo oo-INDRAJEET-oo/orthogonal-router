@@ -1,6 +1,7 @@
 import { RoutingAlgorithm } from './RoutingAlgorithm.js';
 import { PriorityQueue } from '../utils/BinaryPriorityQueue.js';
 import { buildObstacleGrid, createCellBlockedCheck, buildTurnPoints } from './GridHelpers.js';
+import { RouterError, ErrorCode } from '../utils/RouterError.js';
 
 const MOVES = [
     { direction: 'down', colStep: 0, rowStep: 1 },
@@ -22,13 +23,13 @@ class AStarAlgo extends RoutingAlgorithm {
         super();
 
         if (!Number.isFinite(gridSize) || gridSize <= 0) {
-            throw new Error("gridSize must be a positive number.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "gridSize must be a positive number.");
         }
         if (!Number.isFinite(gridCost) || gridCost <= 0) {
-            throw new Error("gridCost must be a positive number.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "gridCost must be a positive number.");
         }
         if (!Number.isFinite(bendPenalty) || bendPenalty < 0) {
-            throw new Error("bendPenalty must be a number that is zero or more.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "bendPenalty must be a number that is zero or more.");
         }
 
         this.gridSize = gridSize;
@@ -59,26 +60,26 @@ class AStarAlgo extends RoutingAlgorithm {
 
     _validateProblem(problem) {
         if (!problem || typeof problem !== 'object' || Array.isArray(problem)) {
-            throw new Error("Routing problem must be an object.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem must be an object.");
         }
 
         let { start, end, bounds, startNodeId, endNodeId, bufferMargin, nodes, connLines } = problem;
         let isPoint = point => point && typeof point === 'object' && Number.isFinite(point.x) && Number.isFinite(point.y);
 
         if (!isPoint(start) || !isPoint(end)) {
-            throw new Error("Routing problem start and end must have finite numeric coordinates.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem start and end must have finite numeric coordinates.");
         }
         if (!bounds || !Number.isFinite(bounds.width) || !Number.isFinite(bounds.height) || bounds.width <= 0 || bounds.height <= 0) {
-            throw new Error("Routing problem bounds must have positive finite width and height.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem bounds must have positive finite width and height.");
         }
         if (typeof startNodeId !== 'string' || startNodeId.length === 0 || typeof endNodeId !== 'string' || endNodeId.length === 0) {
-            throw new Error("Routing problem endpoint node ids must be non-empty strings.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem endpoint node ids must be non-empty strings.");
         }
         if (!Number.isFinite(bufferMargin) || bufferMargin < 0) {
-            throw new Error("Routing problem bufferMargin must be a finite number that is zero or more.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem bufferMargin must be a finite number that is zero or more.");
         }
         if (start.x < 0 || start.y < 0 || end.x < 0 || end.y < 0 || start.x >= bounds.width || end.x >= bounds.width || start.y >= bounds.height || end.y >= bounds.height) {
-            throw new Error("Routing problem endpoints must lie inside its bounds.");
+            throw new RouterError(ErrorCode.OUT_OF_BOUNDS, "Routing problem endpoints must lie inside its bounds.");
         }
         if (!Array.isArray(nodes) || !nodes.every(node =>
             node && typeof node.nodeId === 'string' && node.nodeId.length > 0
@@ -87,10 +88,10 @@ class AStarAlgo extends RoutingAlgorithm {
             && node.x >= 0 && node.y >= 0 && node.width > 0 && node.height > 0
             && node.x + node.width <= bounds.width && node.y + node.height <= bounds.height
         )) {
-            throw new Error("Routing problem nodes must be valid rectangles inside its bounds.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem nodes must be valid rectangles inside its bounds.");
         }
         if (!nodes.some(node => node.nodeId === startNodeId) || !nodes.some(node => node.nodeId === endNodeId)) {
-            throw new Error("Routing problem must include both endpoint nodes.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem must include both endpoint nodes.");
         }
         if (!Array.isArray(connLines) || !connLines.every(connLine => {
             if (!connLine || typeof connLine.connLineId !== 'string' || connLine.connLineId.length === 0
@@ -105,7 +106,7 @@ class AStarAlgo extends RoutingAlgorithm {
                 return point.x === previous.x || point.y === previous.y;
             });
         })) {
-            throw new Error("Routing problem connLines must contain valid ids, widths and turn points.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Routing problem connLines must contain valid ids, widths and turn points.");
         }
     }
 
@@ -113,7 +114,7 @@ class AStarAlgo extends RoutingAlgorithm {
     _searchCellPath({ startCol, startRow, endCol, endRow, isCellBlocked }) {
 
         if (startCol === endCol && startRow === endRow) {
-            throw new Error("No path found to the target cell.");
+            throw new RouterError(ErrorCode.NO_PATH, "No path found to the target cell.");
         }
 
         let openSet = new PriorityQueue();
@@ -161,7 +162,7 @@ class AStarAlgo extends RoutingAlgorithm {
         }
 
         if (!endState) {
-            throw new Error("No path found to the target cell.");
+            throw new RouterError(ErrorCode.NO_PATH, "No path found to the target cell.");
         }
 
         return this._getCellPath(endState, closedSet);
