@@ -12,35 +12,78 @@ function cellToPoint(col, row, gridSize) {
 }
 
 // Map<"col,row", Set<sourceId>> built from the routing problem.
-function buildObstacleGrid({ nodes, connLines, bufferMargin }, gridSize) {
-    let obstacles = new Map();
+function getGridCellKeys(fromX, fromY, toX, toY, gridSize) {
+    let cellKeys = [];
+    let startCol = Math.floor(fromX / gridSize);
+    let startRow = Math.floor(fromY / gridSize);
+    let endCol = Math.floor(toX / gridSize);
+    let endRow = Math.floor(toY / gridSize);
 
-    function markGridCells(fromX, fromY, toX, toY, sourceId) {
-        let startCol = Math.floor(fromX / gridSize);
-        let startRow = Math.floor(fromY / gridSize);
-        let endCol = Math.floor(toX / gridSize);
-        let endRow = Math.floor(toY / gridSize);
-
-        for (let col = startCol; col <= endCol; col++) {
-            for (let row = startRow; row <= endRow; row++) {
-                if (col >= 0 && row >= 0) {
-                    let key = `${col},${row}`;
-                    if (!obstacles.has(key)) {
-                        obstacles.set(key, new Set());
-                    }
-                    obstacles.get(key).add(sourceId);
-                }
+    for (let col = startCol; col <= endCol; col++) {
+        for (let row = startRow; row <= endRow; row++) {
+            if (col >= 0 && row >= 0) {
+                cellKeys.push(`${col},${row}`);
             }
         }
     }
 
-    for (let node of nodes) {
-        let right = node.x + node.width;
-        let bottom = node.y + node.height;
+    return cellKeys;
+}
 
-        markGridCells(node.x - bufferMargin, node.y - bufferMargin, right + bufferMargin, bottom + bufferMargin, `${BUFFER_PREFIX}${node.nodeId}`);
-        markGridCells(node.x, node.y, right, bottom, `${BODY_PREFIX}${node.nodeId}`);
+function addObstacleSource(obstacleGrid, cellKeys, sourceId) {
+    for (let key of cellKeys) {
+        if (!obstacleGrid.has(key)) {
+            obstacleGrid.set(key, new Set());
+        }
+        obstacleGrid.get(key).add(sourceId);
     }
+}
+
+function removeObstacleSource(obstacleGrid, cellKeys, sourceId) {
+    for (let key of cellKeys) {
+        let sources = obstacleGrid.get(key);
+        if (!sources) continue;
+
+        sources.delete(sourceId);
+        if (sources.size === 0) {
+            obstacleGrid.delete(key);
+        }
+    }
+}
+
+function addNodeObstacle(node, bufferMargin, gridSize, obstacleGrid, nodeObstacleCells) {
+    let right = node.x + node.width;
+    let bottom = node.y + node.height;
+    let bufferCellKeys = getGridCellKeys(node.x - bufferMargin, node.y - bufferMargin, right + bufferMargin, bottom + bufferMargin, gridSize);
+    let bodyCellKeys = getGridCellKeys(node.x, node.y, right, bottom, gridSize);
+
+    addObstacleSource(obstacleGrid, bufferCellKeys, `${BUFFER_PREFIX}${node.nodeId}`);
+    addObstacleSource(obstacleGrid, bodyCellKeys, `${BODY_PREFIX}${node.nodeId}`);
+    nodeObstacleCells.set(node.nodeId, { bufferCellKeys, bodyCellKeys });
+}
+
+function removeNodeObstacle(nodeId, obstacleGrid, nodeObstacleCells) {
+    let cellKeys = nodeObstacleCells.get(nodeId);
+    if (!cellKeys) return;
+
+    removeObstacleSource(obstacleGrid, cellKeys.bufferCellKeys, `${BUFFER_PREFIX}${nodeId}`);
+    removeObstacleSource(obstacleGrid, cellKeys.bodyCellKeys, `${BODY_PREFIX}${nodeId}`);
+    nodeObstacleCells.delete(nodeId);
+}
+
+function buildNodeObstacleGrid(nodes, bufferMargin, gridSize) {
+    let obstacleGrid = new Map();
+    let nodeObstacleCells = new Map();
+
+    for (let node of nodes) {
+        addNodeObstacle(node, bufferMargin, gridSize, obstacleGrid, nodeObstacleCells);
+    }
+
+    return { obstacleGrid, nodeObstacleCells };
+}
+
+function buildConnLineObstacleGrid({ connLines, bufferMargin }, gridSize) {
+    let obstacleGrid = new Map();
 
     for (let { connLineId, lineWidth, turnPoints } of connLines) {
         if (!turnPoints || turnPoints.length < 2) continue;
@@ -49,21 +92,37 @@ function buildObstacleGrid({ nodes, connLines, bufferMargin }, gridSize) {
         for (let i = 0; i < turnPoints.length - 1; i++) {
             let p1 = turnPoints[i];
             let p2 = turnPoints[i + 1];
-
-            markGridCells(
+            let cellKeys = getGridCellKeys(
                 Math.min(p1.x, p2.x) - padding, Math.min(p1.y, p2.y) - padding,
                 Math.max(p1.x, p2.x) + padding, Math.max(p1.y, p2.y) + padding,
-                connLineId
+                gridSize
             );
+            addObstacleSource(obstacleGrid, cellKeys, connLineId);
         }
     }
 
-    return obstacles;
+    return obstacleGrid;
+}
+
+function buildObstacleGrid({ nodes, connLines, bufferMargin }, gridSize) {
+    let { obstacleGrid } = buildNodeObstacleGrid(nodes, bufferMargin, gridSize);
+    let connLineObstacleGrid = buildConnLineObstacleGrid({ connLines, bufferMargin }, gridSize);
+
+    for (let [key, sources] of connLineObstacleGrid) {
+        if (!obstacleGrid.has(key)) {
+            obstacleGrid.set(key, new Set());
+        }
+        for (let source of sources) {
+            obstacleGrid.get(key).add(source);
+        }
+    }
+
+    return obstacleGrid;
 }
 
 // A cell is blocked by another node's body, or by another node's buffer / a conn line
 // unless it also lies in either endpoint node's body or buffer.
-function createCellBlockedCheck(obstacleGrid, totalCols, totalRows, startNodeId, endNodeId) {
+function createCellBlockedCheck(obstacleGrid, totalCols, totalRows, startNodeId, endNodeId, connLineObstacleGrid = new Map()) {
     let endpointSources = new Set([
         `${BODY_PREFIX}${startNodeId}`, `${BUFFER_PREFIX}${startNodeId}`,
         `${BODY_PREFIX}${endNodeId}`, `${BUFFER_PREFIX}${endNodeId}`
@@ -74,12 +133,23 @@ function createCellBlockedCheck(obstacleGrid, totalCols, totalRows, startNodeId,
             return true;
         }
 
-        let sources = obstacleGrid.get(`${col},${row}`);
-        if (!sources) return false;
+        let key = `${col},${row}`;
+        let sources = obstacleGrid.get(key);
+        let connLineSources = connLineObstacleGrid.get(key);
+        if (!sources && !connLineSources) return false;
 
         let isInEndpointArea = false;
         let hasSoftObstacle = false;
-        for (let source of sources) {
+        for (let source of sources || []) {
+            if (endpointSources.has(source)) {
+                isInEndpointArea = true;
+            } else if (source.startsWith(BODY_PREFIX)) {
+                return true;
+            } else {
+                hasSoftObstacle = true;
+            }
+        }
+        for (let source of connLineSources || []) {
             if (endpointSources.has(source)) {
                 isInEndpointArea = true;
             } else if (source.startsWith(BODY_PREFIX)) {
@@ -171,4 +241,4 @@ function removeRedundantPoints(points) {
     return result;
 }
 
-export { cellToPoint, buildObstacleGrid, createCellBlockedCheck, buildTurnPoints };
+export { cellToPoint, buildObstacleGrid, buildNodeObstacleGrid, buildConnLineObstacleGrid, addNodeObstacle, removeNodeObstacle, createCellBlockedCheck, buildTurnPoints };

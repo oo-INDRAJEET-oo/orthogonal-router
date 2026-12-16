@@ -1,6 +1,11 @@
 import { RoutingAlgorithm } from './RoutingAlgorithm.js';
 import { PriorityQueue } from '../utils/BinaryPriorityQueue.js';
+<<<<<<< Updated upstream
 import { buildObstacleGrid, createCellBlockedCheck, buildTurnPoints } from './GridHelpers.js';
+=======
+import { buildNodeObstacleGrid, buildConnLineObstacleGrid, addNodeObstacle, removeNodeObstacle, createCellBlockedCheck, buildTurnPoints } from './GridHelpers.js';
+import { RouterError, ErrorCode } from '../utils/RouterError.js';
+>>>>>>> Stashed changes
 
 const MOVES = [
     { direction: 'down', colStep: 0, rowStep: 1 },
@@ -17,6 +22,11 @@ class AStarAlgo extends RoutingAlgorithm {
     gridSize;
     gridCost;
     bendPenalty;
+    nodeObstacleGrid;
+    nodeObstacleCells;
+    cachedNodeSnapshots;
+    cachedGridSize;
+    cachedBufferMargin;
 
     constructor({ gridSize = 8, gridCost = 1, bendPenalty = 50 } = {}) {
         super();
@@ -43,8 +53,9 @@ class AStarAlgo extends RoutingAlgorithm {
         let totalCols = Math.ceil(bounds.width / this.gridSize);
         let totalRows = Math.ceil(bounds.height / this.gridSize);
 
-        let obstacleGrid = buildObstacleGrid(problem, this.gridSize);
-        let isCellBlocked = createCellBlockedCheck(obstacleGrid, totalCols, totalRows, startNodeId, endNodeId);
+        let nodeObstacleGrid = this._getNodeObstacleGrid(problem);
+        let connLineObstacleGrid = buildConnLineObstacleGrid(problem, this.gridSize);
+        let isCellBlocked = createCellBlockedCheck(nodeObstacleGrid, totalCols, totalRows, startNodeId, endNodeId, connLineObstacleGrid);
 
         let cellPath = this._searchCellPath({
             startCol: Math.floor(start.x / this.gridSize),
@@ -55,6 +66,59 @@ class AStarAlgo extends RoutingAlgorithm {
         });
 
         return buildTurnPoints(cellPath, start, end, this.gridSize);
+    }
+
+    _getNodeObstacleGrid(problem) {
+        let nodeIds = new Set(problem.nodes.map(node => node.nodeId));
+        if (nodeIds.size !== problem.nodes.length) {
+            return buildNodeObstacleGrid(problem.nodes, problem.bufferMargin, this.gridSize).obstacleGrid;
+        }
+
+        if (!this.nodeObstacleGrid || this.cachedGridSize !== this.gridSize || this.cachedBufferMargin !== problem.bufferMargin) {
+            let cache = buildNodeObstacleGrid(problem.nodes, problem.bufferMargin, this.gridSize);
+            this.nodeObstacleGrid = cache.obstacleGrid;
+            this.nodeObstacleCells = cache.nodeObstacleCells;
+            this.cachedNodeSnapshots = this._createNodeSnapshots(problem.nodes);
+            this.cachedGridSize = this.gridSize;
+            this.cachedBufferMargin = problem.bufferMargin;
+        }
+
+        let currentNodes = new Map(problem.nodes.map(node => [node.nodeId, node]));
+        for (let nodeId of this.cachedNodeSnapshots.keys()) {
+            if (!currentNodes.has(nodeId)) {
+                removeNodeObstacle(nodeId, this.nodeObstacleGrid, this.nodeObstacleCells);
+                this.cachedNodeSnapshots.delete(nodeId);
+            }
+        }
+
+        for (let node of problem.nodes) {
+            let previous = this.cachedNodeSnapshots.get(node.nodeId);
+            let hasChanged = !previous || previous.x !== node.x || previous.y !== node.y
+                || previous.width !== node.width || previous.height !== node.height;
+            if (!hasChanged) continue;
+
+            if (previous) {
+                removeNodeObstacle(node.nodeId, this.nodeObstacleGrid, this.nodeObstacleCells);
+            }
+            addNodeObstacle(node, problem.bufferMargin, this.gridSize, this.nodeObstacleGrid, this.nodeObstacleCells);
+            this.cachedNodeSnapshots.set(node.nodeId, {
+                x: node.x,
+                y: node.y,
+                width: node.width,
+                height: node.height
+            });
+        }
+
+        return this.nodeObstacleGrid;
+    }
+
+    _createNodeSnapshots(nodes) {
+        return new Map(nodes.map(node => [node.nodeId, {
+            x: node.x,
+            y: node.y,
+            width: node.width,
+            height: node.height
+        }]));
     }
 
     _validateProblem(problem) {

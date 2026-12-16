@@ -246,5 +246,4 @@ Your `routingAlgorithm.findPath(problem)` receives graph-local `start` and `end`
 - A* is the only algorithm supplied with the package; custom algorithms can be plugged in.
 - No ports: lines always attach at node centers.
 - Lines sharing a corridor overlap exactly.
-- Re-routing on every mouse-move can be slow on busy graphs; prefer re-routing on drop.
-- Routes are not cached between calls.
+- The A* node obstacle grid is cached per algorithm instance and updated incrementally when nodes move, are added, or are removed. Connection-line obstacles and route searches are rebuilt for each route, so rerouting every mouse-move can still be slow on busy graphs.
