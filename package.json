@@ -1,17 +1,25 @@
 {
   "name": "orthogonal-router",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Computes orthogonal (90-degree) connection paths between two nodes in a graph. Currently supports A* routing and rectangular nodes.",
   "type": "module",
+  "types": "./index.d.ts",
   "main": "./src/index.js",
   "module": "./src/index.js",
   "exports": {
-    ".": "./src/index.js",
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/index.js",
+      "default": "./src/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "src",
-    "README.md"
+    "README.md",
+    "index.d.ts",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "sideEffects": false,
   "keywords": [
@@ -23,7 +31,7 @@
     "connector",
     "diagram"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=18"
   },
