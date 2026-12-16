@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import GraphRouter, { RoutingAlgorithm, AStarAlgo } from '../src/index.js';
+import GraphRouter, { RoutingAlgorithm, AStarAlgo, RouterError, ErrorCode } from '../src/index.js';
 
 const DEFAULT_GRAPH = { scrollWidth: 1000, scrollHeight: 800 };
 
@@ -536,4 +536,72 @@ test('router logs are silent by default and emit lifecycle messages only in debu
     assert.ok(output.some(message => message.startsWith('Connection line updated:')));
     assert.ok(output.some(message => message.startsWith('Connection line removed:')));
     assert.ok(output.includes('Router cleared.'));
+});
+
+test('errors carry a typed code', () => {
+    let router = createRouter();
+    let a = addNodeAt(router, 'A', 50, 50, 100, 100);
+    let b = addNodeAt(router, 'B', 500, 500);
+    let expectCode = (action, code) => assert.throws(action, error => error instanceof RouterError && error.code === code);
+
+    expectCode(() => addNodeAt(router, 'C', 60, 60, 100, 100), ErrorCode.NODE_OVERLAP);
+    expectCode(() => addNodeAt(router, 'D', 990, 0, 40, 10), ErrorCode.OUT_OF_BOUNDS);
+    expectCode(() => addNodeAt(router, 'A', 300, 300), ErrorCode.DUPLICATE_ID);
+    expectCode(() => router.addNode(3, { x: 0, y: 0, width: 10, height: 10 }), ErrorCode.UNSUPPORTED_SHAPE);
+    expectCode(() => router.addNode(4, null), ErrorCode.INVALID_ARGUMENT);
+    expectCode(() => router.getConnLinePath({ firstNodeId: a, secondNodeId: a }), ErrorCode.SELF_CONNECTION);
+    expectCode(() => router.getConnLinePath({ firstNodeId: a, secondNodeId: 'Routernode-Missing' }), ErrorCode.NODE_NOT_FOUND);
+    expectCode(() => router.updateConnLine('missing-line'), ErrorCode.CONN_LINE_NOT_FOUND);
+    expectCode(() => router.addConnLine({ firstNodeId: a, secondNodeId: b, turnPoints: [{ x: 0, y: 0 }] }), ErrorCode.INVALID_ROUTE);
+    expectCode(() => new GraphRouter({}), ErrorCode.INVALID_ARGUMENT);
+    expectCode(() => createRouter({ gridSize: 0 }), ErrorCode.INVALID_ARGUMENT);
+});
+
+test('no-path failures are coded, and other algorithm failures are wrapped', () => {
+    let wallRouter = createRouter();
+    let first = addNodeAt(wallRouter, 'A', 50, 300);
+    let second = addNodeAt(wallRouter, 'B', 800, 300);
+    for (let y = 0; y < 800; y += 50) {
+        addNodeAt(wallRouter, `Wall${y}`, 400, y, 40, 50);
+    }
+    assert.throws(() => wallRouter.getConnLinePath({ firstNodeId: first, secondNodeId: second }), error => error.code === ErrorCode.NO_PATH);
+
+    let failure = new Error('boom');
+    let customRouter = createRouter({ algorithm: { findPath: () => { throw failure; } } });
+    let a = addNodeAt(customRouter, 'A', 50, 50);
+    let b = addNodeAt(customRouter, 'B', 500, 500);
+    assert.throws(() => customRouter.getConnLinePath({ firstNodeId: a, secondNodeId: b }),
+        error => error.code === ErrorCode.ALGORITHM_ERROR && error.message === 'boom' && error.cause === failure);
+});
+
+test('read accessors return copies of nodes and conn lines', () => {
+    let router = createRouter();
+    let a = addNodeAt(router, 'A', 50, 50, 40, 20);
+    let b = addNodeAt(router, 'B', 500, 500);
+    let connLineId = connect(router, a, b);
+
+    let node = router.getNode(a);
+    assert.deepEqual(node, { nodeId: a, x: 50, y: 50, width: 40, height: 20, connLineIds: [connLineId] });
+    node.x = 999;
+    node.connLineIds.push('x');
+    assert.equal(router.getNode(a).x, 50);
+    assert.deepEqual(router.getNode(a).connLineIds, [connLineId]);
+
+    let connLine = router.getConnLine(connLineId);
+    assert.deepEqual(connLine, {
+        connLineId,
+        firstNodeId: a,
+        secondNodeId: b,
+        lineWidth: 1,
+        isUniDirectional: true,
+        turnPoints: router.connLineList[connLineId].turnPoints
+    });
+    connLine.turnPoints[0].x = 999;
+    assert.notEqual(router.connLineList[connLineId].turnPoints[0].x, 999);
+
+    assert.deepEqual(router.getAllNodes().map(item => item.nodeId), [a, b]);
+    assert.deepEqual(router.getAllConnLines().map(item => item.connLineId), [connLineId]);
+
+    assert.throws(() => router.getNode('Routernode-Missing'), error => error.code === ErrorCode.NODE_NOT_FOUND);
+    assert.throws(() => router.getConnLine('missing-line'), error => error.code === ErrorCode.CONN_LINE_NOT_FOUND);
 });

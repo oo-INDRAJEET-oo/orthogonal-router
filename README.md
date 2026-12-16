@@ -38,7 +38,7 @@ Notes:
 
 - Lines start and end at node centers; draw them beneath the nodes.
 - Use the ids returned by the router (stored with a `Routernode-` prefix).
-- Errors are thrown; failed updates leave the previous state intact.
+- Errors are `RouterError` instances with a `code` (see `ErrorCode`); failed updates leave the previous state intact.
 
 Full reference (constructor options, every method, canvas and DOM setup, custom algorithms, limits): [docs/API.md](docs/API.md).
 

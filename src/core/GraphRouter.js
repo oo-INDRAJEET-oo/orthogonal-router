@@ -1,4 +1,5 @@
 import { AStarAlgo } from '../algorithms/AStarAlgorithm.js';
+import { RouterError, ErrorCode } from '../utils/RouterError.js';
 
 class GraphRouter {
 
@@ -19,14 +20,14 @@ class GraphRouter {
     constructor({ bufferMargin = 10, algorithm = undefined, gridSize = undefined, gridCost = undefined, bendPenalty = undefined, graph=undefined, graphDimensions=undefined, allowIntersections=true, autoUpdateConnLine=true, debug=false } = {}) {
 
         if(!graph && (!graphDimensions || typeof graphDimensions !== 'object' || Array.isArray(graphDimensions) || this._isEmpty(graphDimensions))){
-            throw new Error("Either graph element or graph dimension object needs to be passed");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Either graph element or graph dimension object needs to be passed");
         }
 
         if (!Number.isFinite(bufferMargin) || bufferMargin < 0) {
-            throw new Error("bufferMargin must be a number that is zero or more.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "bufferMargin must be a number that is zero or more.");
         }
         if (typeof allowIntersections !== 'boolean' || typeof autoUpdateConnLine !== 'boolean' || typeof debug !== 'boolean') {
-            throw new Error("allowIntersections, autoUpdateConnLine and debug must be booleans.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "allowIntersections, autoUpdateConnLine and debug must be booleans.");
         }
 
         this.algorithm = this._getRoutingAlgorithm(algorithm, { gridSize, gridCost, bendPenalty });
@@ -54,17 +55,17 @@ class GraphRouter {
     // Use: add shapes(nodes) into the graph [only rectangle 4 egdes shape supported for now]
     addNode(noOfEdges, dimensions = {}, nodeId = undefined) {
         if (noOfEdges !== 4) {
-            throw new Error("Only rectangular nodes are supported. Please provide a node with 4 edges.");
+            throw new RouterError(ErrorCode.UNSUPPORTED_SHAPE, "Only rectangular nodes are supported. Please provide a node with 4 edges.");
         }
 
         if (!dimensions || typeof dimensions !== 'object') {
-            throw new Error("Node dimensions must be an object.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Node dimensions must be an object.");
         }
 
         let { x, y, width, height } = dimensions;
 
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-            throw new Error("Node x and y must be numbers, and width and height must be positive numbers.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Node x and y must be numbers, and width and height must be positive numbers.");
         }
 
         let isAutoId = nodeId === undefined || nodeId === null;
@@ -76,13 +77,13 @@ class GraphRouter {
             nodeId = `Routernode-${nextIdCounter}`;
         } else {
             if (!['string', 'number'].includes(typeof nodeId) || (typeof nodeId === 'number' && !Number.isFinite(nodeId)) || (typeof nodeId === 'string' && nodeId.length === 0)) {
-                throw new Error("Node id must be a non-empty string or finite number.");
+                throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Node id must be a non-empty string or finite number.");
             }
             nodeId = `Routernode-${nodeId}`;
         }
 
         if (this.nodeList[nodeId]) {
-            throw new Error("Node ID already exists. Please provide a unique ID.");
+            throw new RouterError(ErrorCode.DUPLICATE_ID, "Node ID already exists. Please provide a unique ID.");
         }
 
         let graphObj = this._getGraphObject();
@@ -100,7 +101,7 @@ class GraphRouter {
             relX + width > graphWidth ||
             relY + height > graphHeight
         ) {
-            throw new Error(
+            throw new RouterError(ErrorCode.OUT_OF_BOUNDS,
                 `Node placement (${relX}, ${relY}) with size ${width}x${height} exceeds graph bounds ` +
                 `(scroll area ${graphWidth}x${graphHeight})`
             );
@@ -118,7 +119,7 @@ class GraphRouter {
 
         let overlappedNodeId = this._findOverlappingNodeId(node);
         if (overlappedNodeId) {
-            throw new Error(`Node placement overlaps with node "${overlappedNodeId}".`);
+            throw new RouterError(ErrorCode.NODE_OVERLAP, `Node placement overlaps with node "${overlappedNodeId}".`);
         }
 
         this.nodeList[nodeId] = node;
@@ -146,11 +147,11 @@ class GraphRouter {
     updateNodePosition(nodeId, x, y) {
 
         this._validateIdentifier(nodeId, "Node id");
-        if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Node x and y must be finite numbers.");
+        if (!Number.isFinite(x) || !Number.isFinite(y)) throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Node x and y must be finite numbers.");
 
         let node = this.nodeList[nodeId];
         if (!node) {
-            throw new Error(`Node with id ${nodeId} does not exist.`);
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, `Node with id ${nodeId} does not exist.`);
         }
 
         let graphObj = this._getGraphObject();
@@ -168,7 +169,7 @@ class GraphRouter {
 
         let overlappedNodeId = this._findOverlappingNodeId({ ...node, xPosition: clampedX, yPosition: clampedY });
         if (overlappedNodeId) {
-            throw new Error(`Node placement overlaps with node "${overlappedNodeId}".`);
+            throw new RouterError(ErrorCode.NODE_OVERLAP, `Node placement overlaps with node "${overlappedNodeId}".`);
         }
 
         let previousX = node.xPosition;
@@ -198,7 +199,7 @@ class GraphRouter {
         this._validateIdentifier(nodeId, "Node id");
 
         if (!this.nodeList[nodeId]) {
-            throw new Error(`Node with id ${nodeId} does not exist.`);
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, `Node with id ${nodeId} does not exist.`);
         }
 
         let returnRelations = this.getAllRelations(nodeId);
@@ -218,7 +219,7 @@ class GraphRouter {
     // Use: get connection line turn points between two given nodes on the graph
     getConnLinePath(options = {}) {
         if (!options || typeof options !== 'object') {
-            throw new Error("Connection path options must be an object.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Connection path options must be an object.");
         }
         let { firstNodeId = undefined, secondNodeId = undefined, outgoingNodeId = undefined, incomingNodeId = undefined } = options;
         return this._calculateConnLinePath({ firstNodeId, secondNodeId, outgoingNodeId, incomingNodeId });
@@ -228,7 +229,7 @@ class GraphRouter {
     addConnLine(options = {}, connLineId=undefined) {
 
         if (!options || typeof options !== 'object') {
-            throw new Error("Connection line options must be an object.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Connection line options must be an object.");
         }
 
         let { firstNodeId=undefined, secondNodeId=undefined, lineWidth=1, outgoingNodeId = undefined, incomingNodeId = undefined, turnPoints=[] } = options;
@@ -240,22 +241,22 @@ class GraphRouter {
         this._validateIdentifier(secondNodeId, "Second node id");
 
         if (this._isEmpty(firstNodeId) || this._isEmpty(secondNodeId)) {
-            throw new Error("Both nodes must be provided.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Both nodes must be provided.");
         }
 
         if (firstNodeId === secondNodeId) {
-            throw new Error("A node cannot be connected to itself.");
+            throw new RouterError(ErrorCode.SELF_CONNECTION, "A node cannot be connected to itself.");
         }
 
         let node1 = this.nodeList[firstNodeId];
         let node2 = this.nodeList[secondNodeId];
 
         if (this._isEmpty(node1) || this._isEmpty(node2)) {
-            throw new Error(`One or both nodes with ids "${firstNodeId}" and "${secondNodeId}" do not exist.`);
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, `One or both nodes with ids "${firstNodeId}" and "${secondNodeId}" do not exist.`);
         }
 
         if (!Number.isFinite(lineWidth) || lineWidth <= 0) {
-            throw new Error("lineWidth must be a positive finite number.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "lineWidth must be a positive finite number.");
         }
 
         let start = { x: node1.xPosition + node1.width / 2, y: node1.yPosition + node1.height / 2 };
@@ -263,10 +264,10 @@ class GraphRouter {
         this._validateTurnPoints(turnPoints, start, end);
 
         if (connLineId !== undefined && connLineId !== null && typeof connLineId !== 'string' && typeof connLineId !== 'number') {
-            throw new Error("Connection line id must be a string or finite number.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Connection line id must be a string or finite number.");
         }
         if (typeof connLineId === 'number' && !Number.isFinite(connLineId)) {
-            throw new Error("Connection line id must be a string or finite number.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Connection line id must be a string or finite number.");
         }
 
         if(connLineId === undefined || connLineId === null || connLineId === ''){
@@ -276,7 +277,7 @@ class GraphRouter {
         }
 
         if(this.connLineList[connLineId]){
-            throw new Error(`Connection line with id "${connLineId}" already exists. Please provide a unique id.`);
+            throw new RouterError(ErrorCode.DUPLICATE_ID, `Connection line with id "${connLineId}" already exists. Please provide a unique id.`);
         }
 
         this.connLineList[connLineId] = {
@@ -298,14 +299,14 @@ class GraphRouter {
     updateConnLine(connLineId, update=true){
 
         if (typeof update !== 'boolean') {
-            throw new Error("update must be a boolean.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "update must be a boolean.");
         }
 
         this._validateIdentifier(connLineId, "Connection line id");
 
         let connLine = this.connLineList[connLineId];
         if(this._isEmpty(connLine)) {
-            throw new Error(`Connection line with id "${connLineId}" does not exist.`);
+            throw new RouterError(ErrorCode.CONN_LINE_NOT_FOUND, `Connection line with id "${connLineId}" does not exist.`);
         }
 
         let updatedTurnpoints = this._calculateConnLinePath({
@@ -326,7 +327,7 @@ class GraphRouter {
         this._validateIdentifier(nodeId, "Node id");
 
         if(this._isEmpty(this.nodeList[nodeId])) {
-            throw new Error(`Node with id "${nodeId}" does not exist.`);
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, `Node with id "${nodeId}" does not exist.`);
         }
 
         return this.updateConnLineList([...this.nodeList[nodeId].connLines]);
@@ -336,7 +337,7 @@ class GraphRouter {
     updateConnLineList(connLineIdList) {
 
         if (connLineIdList === undefined || connLineIdList === null) {
-            throw new Error("Connection line ids must be provided.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Connection line ids must be provided.");
         }
 
         if (!Array.isArray(connLineIdList)) {
@@ -344,7 +345,7 @@ class GraphRouter {
         }
 
         if (!connLineIdList.every(connId => typeof connId === 'string' && connId.length > 0)) {
-            throw new Error("Every connection line id must be a non-empty string.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Every connection line id must be a non-empty string.");
         }
 
         let previousTurnPoints = {};
@@ -376,7 +377,7 @@ class GraphRouter {
         let node = this.nodeList[nodeId];
 
         if(this._isEmpty(node)){
-            throw new Error("Node does not exist");
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, "Node does not exist");
         }
 
         let relations = {};
@@ -414,7 +415,7 @@ class GraphRouter {
         this._validateIdentifier(nodeId1, "First node id");
         this._validateIdentifier(nodeId2, "Second node id");
 
-        if (!this.nodeList[nodeId2]) throw new Error(`Node with id "${nodeId2}" does not exist.`);
+        if (!this.nodeList[nodeId2]) throw new RouterError(ErrorCode.NODE_NOT_FOUND, `Node with id "${nodeId2}" does not exist.`);
 
         let allRelationsOfNode1 = this.getAllRelations(nodeId1);
 
@@ -432,7 +433,7 @@ class GraphRouter {
 
         let connLine = this.connLineList[connId];
         if(this._isEmpty(connLine)){
-            throw new Error("Provided conn Id doesnt exists.");
+            throw new RouterError(ErrorCode.CONN_LINE_NOT_FOUND, "Provided conn Id doesnt exists.");
         }
 
         if(connLine.isUniDirectional){
@@ -443,20 +444,68 @@ class GraphRouter {
 
     }
 
+    // Use: read a node as a copy in graph-local coordinates
+    getNode(nodeId) {
+        this._validateIdentifier(nodeId, "Node id");
+
+        let node = this.nodeList[nodeId];
+        if (!node) {
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, `Node with id "${nodeId}" does not exist.`);
+        }
+
+        return {
+            nodeId: node.nodeId,
+            x: node.xPosition,
+            y: node.yPosition,
+            width: node.width,
+            height: node.height,
+            connLineIds: [...node.connLines]
+        };
+    }
+
+    // Use: read every node as copies
+    getAllNodes() {
+        return Object.keys(this.nodeList).map(nodeId => this.getNode(nodeId));
+    }
+
+    // Use: read a conn line as a copy; firstNodeId is the outgoing node when the line is uni-directional
+    getConnLine(connLineId) {
+        this._validateIdentifier(connLineId, "Connection line id");
+
+        let connLine = this.connLineList[connLineId];
+        if (!connLine) {
+            throw new RouterError(ErrorCode.CONN_LINE_NOT_FOUND, `Connection line with id "${connLineId}" does not exist.`);
+        }
+
+        return {
+            connLineId,
+            firstNodeId: connLine.firstNodeId,
+            secondNodeId: connLine.secondNodeId,
+            lineWidth: connLine.lineWidth,
+            isUniDirectional: connLine.isUniDirectional,
+            turnPoints: connLine.turnPoints.map(point => ({ ...point }))
+        };
+    }
+
+    // Use: read every conn line as copies
+    getAllConnLines() {
+        return Object.keys(this.connLineList).map(connLineId => this.getConnLine(connLineId));
+    }
+
     // Use: remove a conn line given its id, or every conn line between two nodes (returns the nodes of the last one removed)
     removeConnLine(options = {}) {
         if (!options || typeof options !== 'object') {
-            throw new Error("Connection removal options must be an object.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Connection removal options must be an object.");
         }
         let { nodeId1 = undefined, nodeId2 = undefined, connLineId = undefined } = options;
 
         if (connLineId !== undefined && connLineId !== null) this._validateIdentifier(connLineId, "Connection line id");
         if (this._isEmpty(nodeId1) && this._isEmpty(nodeId2) && this._isEmpty(connLineId)) {
-            throw new Error("Either both nodes or connection line id must be provided.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Either both nodes or connection line id must be provided.");
         }
 
         if (this._isEmpty(connLineId) && (this._isEmpty(nodeId1) || this._isEmpty(nodeId2))) {
-            throw new Error("Both nodes must be provided.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Both nodes must be provided.");
         }
 
         let retObj = {};
@@ -527,11 +576,11 @@ class GraphRouter {
         }
 
         if (gridSize !== undefined || gridCost !== undefined || bendPenalty !== undefined) {
-            throw new Error("gridSize, gridCost and bendPenalty configure the default algorithm; set them on the custom algorithm instead.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "gridSize, gridCost and bendPenalty configure the default algorithm; set them on the custom algorithm instead.");
         }
 
         if (!algorithm || typeof algorithm.findPath !== 'function') {
-            throw new Error("algorithm must provide a findPath(problem) method.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "algorithm must provide a findPath(problem) method.");
         }
 
         return algorithm;
@@ -545,14 +594,14 @@ class GraphRouter {
         this._validateIdentifier(secondNodeId, "Second node id");
 
         if (firstNodeId === secondNodeId) {
-            throw new Error("A node cannot be connected to itself.");
+            throw new RouterError(ErrorCode.SELF_CONNECTION, "A node cannot be connected to itself.");
         }
 
         let node1 = this.nodeList[firstNodeId];
         let node2 = this.nodeList[secondNodeId];
 
         if (this._isEmpty(node1) || this._isEmpty(node2)) {
-            throw new Error(`One or both nodes with ids "${firstNodeId}" and "${secondNodeId}" do not exist.`);
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, `One or both nodes with ids "${firstNodeId}" and "${secondNodeId}" do not exist.`);
         }
 
         let start = { x: node1.xPosition + node1.width / 2, y: node1.yPosition + node1.height / 2 };
@@ -568,51 +617,57 @@ class GraphRouter {
             start.x > graphWidth || start.y > graphHeight ||
             end.x > graphWidth || end.y > graphHeight
         ) {
-            throw new Error(
+            throw new RouterError(ErrorCode.OUT_OF_BOUNDS,
                 `Connection points must be within the graph canvas.\n` +
                 `Start: (${start.x}, ${start.y}), End: (${end.x}, ${end.y})\n` +
                 `Graph bounds: width=${graphWidth}, height=${graphHeight}`
             );
         }
 
-        let turnPoints = this.algorithm.findPath({
-            start: { ...start },
-            end: { ...end },
-            startNodeId: firstNodeId,
-            endNodeId: secondNodeId,
-            bounds: { width: graphWidth, height: graphHeight },
-            bufferMargin: this.bufferMargin,
-            nodes: this._getRoutingNodes(),
-            connLines: this._getRoutingConnLines(excludedConnLineId),
-        });
+        let turnPoints;
+        try {
+            turnPoints = this.algorithm.findPath({
+                start: { ...start },
+                end: { ...end },
+                startNodeId: firstNodeId,
+                endNodeId: secondNodeId,
+                bounds: { width: graphWidth, height: graphHeight },
+                bufferMargin: this.bufferMargin,
+                nodes: this._getRoutingNodes(),
+                connLines: this._getRoutingConnLines(excludedConnLineId),
+            });
+        } catch (error) {
+            if (error instanceof RouterError) throw error;
+            throw new RouterError(ErrorCode.ALGORITHM_ERROR, error.message, { cause: error });
+        }
         this._validateTurnPoints(turnPoints, start, end, true);
         return turnPoints;
     }
 
     _validateTurnPoints(turnPoints, start, end, requireEndpointDirections = false) {
         if (!Array.isArray(turnPoints) || turnPoints.length < 2) {
-            throw new Error("A route must contain at least two turn points.");
+            throw new RouterError(ErrorCode.INVALID_ROUTE, "A route must contain at least two turn points.");
         }
 
         if (!turnPoints.every(point => point && Number.isFinite(point.x) && Number.isFinite(point.y))) {
-            throw new Error("Every turn point must have finite numeric x and y coordinates.");
+            throw new RouterError(ErrorCode.INVALID_ROUTE, "Every turn point must have finite numeric x and y coordinates.");
         }
 
         if (turnPoints[0].x !== start.x || turnPoints[0].y !== start.y || turnPoints.at(-1).x !== end.x || turnPoints.at(-1).y !== end.y) {
-            throw new Error("A route must start and end at the requested points.");
+            throw new RouterError(ErrorCode.INVALID_ROUTE, "A route must start and end at the requested points.");
         }
         if (requireEndpointDirections && (turnPoints[0].direction !== 'start' || turnPoints.at(-1).direction !== 'end')) {
-            throw new Error("A route must mark its endpoints with start and end directions.");
+            throw new RouterError(ErrorCode.INVALID_ROUTE, "A route must mark its endpoints with start and end directions.");
         }
 
         for (let i = 1; i < turnPoints.length; i++) {
             let previous = turnPoints[i - 1];
             let current = turnPoints[i];
             if (previous.x !== current.x && previous.y !== current.y) {
-                throw new Error("Every route segment must be axis-aligned.");
+                throw new RouterError(ErrorCode.INVALID_ROUTE, "Every route segment must be axis-aligned.");
             }
             if (previous.x === current.x && previous.y === current.y) {
-                throw new Error("A route cannot contain repeated consecutive points.");
+                throw new RouterError(ErrorCode.INVALID_ROUTE, "A route cannot contain repeated consecutive points.");
             }
         }
 
@@ -621,7 +676,7 @@ class GraphRouter {
             let current = turnPoints[i];
             let next = turnPoints[i + 1];
             if ((previous.x === current.x && current.x === next.x) || (previous.y === current.y && current.y === next.y)) {
-                throw new Error("A route cannot contain redundant collinear points.");
+                throw new RouterError(ErrorCode.INVALID_ROUTE, "A route cannot contain redundant collinear points.");
             }
         }
     }
@@ -652,14 +707,14 @@ class GraphRouter {
     _getConnLinesBetweenNodes({nodeId1=undefined , nodeId2=undefined}) {
         
         if(this._isEmpty(nodeId1) || this._isEmpty(nodeId2)){
-            throw new Error("Both node must be provided");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Both node must be provided");
         }
 
         let node1 = this.nodeList[nodeId1];
         let node2 = this.nodeList[nodeId2]
 
         if(this._isEmpty(node1) || this._isEmpty(node2)){
-            throw new Error(`One or both nodes with ids "${nodeId1}" and "${nodeId2}" do not exist.`);
+            throw new RouterError(ErrorCode.NODE_NOT_FOUND, `One or both nodes with ids "${nodeId1}" and "${nodeId2}" do not exist.`);
         }
 
         return [...node1.connLines].filter(connLineId => node2.connLines.has(connLineId));
@@ -727,7 +782,7 @@ class GraphRouter {
 
     _validateIdentifier(identifier, label) {
         if (typeof identifier !== 'string' || identifier.length === 0) {
-            throw new Error(`${label} must be a non-empty string.`);
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, `${label} must be a non-empty string.`);
         }
     }
 
@@ -739,7 +794,7 @@ class GraphRouter {
     _getGraphElement(graph) {
         let element = typeof graph.getBoundingClientRect === 'function' ? graph : graph[0];
         if (!element || typeof element.getBoundingClientRect !== 'function') {
-            throw new Error("graph must be a DOM element or a collection containing one.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "graph must be a DOM element or a collection containing one.");
         }
         return element;
     }
@@ -763,13 +818,13 @@ class GraphRouter {
             return this.graphDimensions;
         }
         else{
-            throw new Error("Graph object is not defined");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Graph object is not defined");
         }
     }
 
     _setGraphDimensions(graphDimensions){
         if (this._isEmpty(graphDimensions) || typeof graphDimensions !== 'object') {
-            throw new Error("graphDimensions must be a non-empty object");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "graphDimensions must be a non-empty object");
         }
 
         let graphObject = {
@@ -795,11 +850,11 @@ class GraphRouter {
     _validateGraphDimensions(graphDimensions) {
         for (let key of ['left', 'top', 'scrollLeft', 'scrollTop', 'scrollWidth', 'scrollHeight']) {
             if (!Number.isFinite(graphDimensions[key])) {
-                throw new Error(`Graph dimension "${key}" must be a finite number.`);
+                throw new RouterError(ErrorCode.INVALID_ARGUMENT, `Graph dimension "${key}" must be a finite number.`);
             }
         }
         if (graphDimensions.scrollWidth <= 0 || graphDimensions.scrollHeight <= 0) {
-            throw new Error("Graph scrollWidth and scrollHeight must be positive numbers.");
+            throw new RouterError(ErrorCode.INVALID_ARGUMENT, "Graph scrollWidth and scrollHeight must be positive numbers.");
         }
     }
 
