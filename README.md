@@ -12,7 +12,7 @@ Plain ES modules, no dependencies. Works in the browser with a DOM element, and 
 ## Current support
 
 - Node shape: rectangles.
-- Routing: supply an object implementing `findPath(problem)` (see [docs/API.md](docs/API.md#custom-routing-algorithm)).
+- Routing: built-in A* algorithm; other implementations can be supplied through `findPath(problem)` (see [docs/API.md](docs/API.md#custom-routing-algorithm)).
 - Graph surface: a DOM element, or plain dimensions for canvas and virtual graphs.
 
 ## Usage
@@ -22,7 +22,6 @@ import GraphRouter from 'orthogonal-router';
 
 const router = new GraphRouter({
   graphDimensions: { scrollWidth: 1000, scrollHeight: 800 }, // or: graph: document.getElementById('diagram')
-  algorithm: routingAlgorithm,
 });
 
 const { nodeId: a } = router.addNode(4, { x: 50, y: 50, width: 80, height: 40 }, 'A');
@@ -37,7 +36,6 @@ const { updatedConnLines } = router.updateNodePosition(a, 200, 120); // re-route
 
 Notes:
 
-- `routingAlgorithm` is your implementation of `findPath(problem)`; see the [routing contract](docs/API.md#custom-routing-algorithm).
 - Lines start and end at node centers; draw them beneath the nodes.
 - Use the ids returned by the router (stored with a `Routernode-` prefix).
 - Errors are thrown; failed updates leave the previous state intact.

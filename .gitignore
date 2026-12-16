@@ -5,4 +5,3 @@ coverage/
 *.tgz
 .DS_Store
 docs/personal
-src/algorithms/AStarAlgorithm.js

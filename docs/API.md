@@ -5,7 +5,7 @@
 ## Current support
 
 - Node shape: rectangles.
-- Routing: provide an implementation of `findPath(problem)`; see [Custom routing algorithm](#custom-routing-algorithm).
+- Routing: built-in A* algorithm; other implementations can be supplied through `findPath(problem)` (see [Custom routing algorithm](#custom-routing-algorithm)).
 - Graph surface: a DOM element, or plain dimensions for canvas and virtual graphs.
 
 See [Current limits](#current-limits) for what is not supported yet.
@@ -42,7 +42,6 @@ import GraphRouter from 'orthogonal-router';
 
 const router = new GraphRouter({
   graphDimensions: { scrollWidth: 1000, scrollHeight: 800 },
-  algorithm: routingAlgorithm,
 });
 
 const { nodeId: a } = router.addNode(4, { x: 50, y: 50, width: 80, height: 40 }, 'A');
@@ -57,7 +56,7 @@ const { updatedConnLines } = router.updateNodePosition(a, 200, 120);
 // updatedConnLines = { [connLineId]: [ {x, y, direction}, ... ] }
 ```
 
-`routingAlgorithm` is an object implementing `findPath(problem)`; see [Custom routing algorithm](#custom-routing-algorithm).
+Omitting `algorithm` uses the built-in A* router. See [Constructor options](#constructor-options) to tune it.
 
 ## Graph surface: DOM element, canvas or virtual graph
 
@@ -70,7 +69,6 @@ No DOM is touched, so this works in Node, web workers, canvas apps and game-like
 ```js
 new GraphRouter({
   graphDimensions: { scrollWidth: 4000, scrollHeight: 3000 },
-  algorithm: routingAlgorithm,
 });
 ```
 
@@ -88,12 +86,13 @@ Canvas tips:
 - Use your canvas **world** coordinates, not screen coordinates. Pan and zoom are your concern; the router only sees world space.
 - If the canvas is larger than the visible area, set `scrollWidth` / `scrollHeight` to the full world size.
 - The world cannot have negative coordinates. Shift your origin so the top-left is `(0, 0)`, or use `left` / `top` to map it.
+- Match `gridSize` to your coordinate units; the default `8` suits pixel-like units.
 - `graphDimensions` is read once at construction. To resize the world, create a new router and re-add nodes and lines.
 
 ### Browser DOM element (`graph`)
 
 ```js
-new GraphRouter({ graph: document.getElementById('diagram'), algorithm: routingAlgorithm });
+new GraphRouter({ graph: document.getElementById('diagram') });
 ```
 
 Accepts a DOM element or a jQuery-like collection. Size and scroll are read live from the element (`getBoundingClientRect`, `scrollWidth`, `scrollHeight`, `scrollLeft`, `scrollTop`), so pass viewport coordinates (for example `event.clientX`) to `addNode` / `updateNodePosition` and the router converts them. Returned points are relative to the element's scrollable content.
@@ -112,9 +111,12 @@ new GraphRouter({ graph | graphDimensions, ...options })
 | `allowIntersections` | `true` | When `false`, a new route may not touch existing lines |
 | `autoUpdateConnLine` | `true` | When `true`, lines are re-routed automatically when a node is added, moved or collides with a line. When `false`, the affected ids are returned and you call `updateConnLineList` yourself |
 | `debug` | `false` | Logs router actions to the console |
-| `algorithm` | - | Routing implementation with `findPath(problem)`; see [Custom routing algorithm](#custom-routing-algorithm) |
+| `algorithm` | built-in A* | Routing implementation with `findPath(problem)`; see [Custom routing algorithm](#custom-routing-algorithm) |
+| `gridSize` | `8` | Built-in A* only. Cell size; smaller is more precise and slower |
+| `gridCost` | `1` | Built-in A* only. Cost of one cell step |
+| `bendPenalty` | `50` | Built-in A* only. Extra cost per bend; higher favors fewer turns |
 
-Supply a routing implementation for the examples in this guide. Configure its routing behavior on that implementation.
+`gridSize`, `gridCost`, and `bendPenalty` configure the built-in algorithm and cannot be passed alongside a custom `algorithm`.
 
 ## Nodes
 
@@ -212,10 +214,11 @@ Read state directly from `router.nodeList` and `router.connLineList` if you need
 
 ## Errors
 
-All failures are thrown as `Error`. There are no error codes yet; errors from the supplied routing implementation propagate to the caller.
+All failures are thrown as `Error`. There are no error codes yet; errors from a custom routing implementation propagate to the caller.
 
 | Situation | Message contains |
 |---|---|
+| No route found by the built-in algorithm | `No path found to the target cell.` |
 | Node overlaps another | `overlaps with node` |
 | Node outside the graph | `exceeds graph bounds` |
 | Unknown node / line | `does not exist` |
@@ -240,6 +243,7 @@ Your `routingAlgorithm.findPath(problem)` receives graph-local `start` and `end`
 ## Current limits
 
 - Rectangular nodes only; no node resize API.
+- A* is the only algorithm supplied with the package; custom algorithms can be plugged in.
 - No ports: lines always attach at node centers.
 - Lines sharing a corridor overlap exactly.
 - Re-routing on every mouse-move can be slow on busy graphs; prefer re-routing on drop.

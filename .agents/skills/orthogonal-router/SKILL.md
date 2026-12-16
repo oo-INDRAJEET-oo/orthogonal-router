@@ -120,7 +120,7 @@ Current support only (not the library's purpose): rectangular nodes and A* as th
 
 - Describe the library by its purpose (orthogonal routes between nodes), not by its current implementation.
 - State today's rectangle-only nodes in "Current support" and the gaps in "Current limits", so users know it is the present scope and not the design.
-- Keep README and API docs focused on router APIs and the `findPath(problem)` contract; do not mention specific routing implementations or their configuration in these user-facing docs.
+- Document shipped algorithms as current support, not as the library's purpose. Keep README short; put algorithm options and the `findPath(problem)` contract in the API guide.
 - `docs/ToDo.md` and `docs/plan.md` are private dev references. Never link to, quote, or mention them (or flaw ids, release status, perf measurements) in README or API docs. Put users-relevant gaps under "Current limits" in plain words.
 - Keep README short (purpose, prerequisites, usage, development); detail belongs in `docs/API.md`.
 
