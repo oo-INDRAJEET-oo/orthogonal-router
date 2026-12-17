@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Router playground</title>
+<style>
+:root {
+    color-scheme: dark;
+    font-family: "Avenir Next", "Segoe UI", sans-serif;
+    color: #e8edeb;
+    background: #131716;
+    --surface: #1b211f;
+    --inset: #151a18;
+    --control: #252e2a;
+    --hover: #303e37;
+    --border: #39453f;
+    --muted: #a9b8b0;
+    --accent: #86dcbc;
+    --selected: #f7bd78;
+    --danger: #ff9a94;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select, textarea { font: inherit; font-size: 12px; }
+button { cursor: pointer; border: 1px solid var(--border); background: var(--control); border-radius: 4px; padding: 6px 10px; min-height: 30px; color: inherit; }
+button:not(:disabled):hover { background: var(--hover); }
+button:disabled, input:disabled { opacity: .55; cursor: default; }
+button.primary { background: var(--accent); color: #10251c; border-color: var(--accent); font-weight: 700; }
+button.primary:not(:disabled):hover { background: #a3ead1; }
+button.danger { color: var(--danger); }
+input, select, textarea { width: 100%; min-width: 0; padding: 5px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--inset); color: inherit; }
+input[type=checkbox] { width: auto; accent-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: var(--surface); border-bottom: 1px solid var(--border); }
+h1 { font-size: 19px; margin: 0; font-weight: 650; letter-spacing: 0; }
+header .actions { margin-left: auto; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs { display: flex; gap: 4px; padding: 8px 18px 0; overflow: auto; }
+.tabs button { white-space: nowrap; }
+.tabs button[aria-selected=true] { color: var(--accent); font-weight: 700; border-color: var(--accent); }
+.workspace { padding: 12px 18px; display: grid; grid-template-columns: 265px minmax(0, 1fr); gap: 12px; }
+aside { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; align-self: start; }
+.tool-group + .tool-group { border-top: 1px solid var(--border); }
+.tool-group > summary { padding: 11px 12px; font-size: 13px; font-weight: 700; }
+.tool-group[open] > summary { color: var(--accent); }
+.tool-body { padding: 3px 12px 12px; }
+fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
+.tool-body > fieldset + fieldset { margin-top: 14px; }
+legend, h2 { font-size: 13px; font-weight: 700; margin: 0 0 9px; }
+legend { width: 100%; border-bottom: 1px solid var(--border); color: var(--muted); padding: 0 0 6px; }
+label { display: grid; gap: 4px; font-size: 11px; margin-bottom: 8px; color: var(--muted); }
+label > :is(input, select, textarea) { color: #e8edeb; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pair[hidden], label[hidden] { display: none; }
+.check { display: flex; align-items: center; gap: 6px; }
+.right { min-width: 0; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px 6px 0 0; padding: 9px; }
+#counts { margin-left: auto; color: var(--muted); font-size: 12px; }
+.graph { height: 470px; overflow: auto; position: relative; background: var(--inset); border: 1px solid var(--border); border-top: 0; overscroll-behavior: contain; }
+.graph[hidden] { display: none; }
+.world { position: relative; overflow: hidden; background-image: radial-gradient(#43504a 1px, transparent 1px); background-size: 20px 20px; }
+.world svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.world svg > path { fill: none; stroke: #81b9ec; pointer-events: stroke; cursor: pointer; }
+.world svg > path.selected { stroke: var(--selected); }
+.world svg > path.pending { stroke-dasharray: 5 4; }
+.world svg > path.pending:not(.selected) { stroke: var(--danger); }
+.node { position: absolute; background: #233a31; border: 1px solid #6aa68d; display: grid; place-content: center; text-align: center; padding: 4px; touch-action: none; user-select: none; overflow: hidden; }
+.node.selected, .node.selected:hover { border: 2px solid var(--selected); background: #403224; }
+.node small { color: var(--muted); font-size: 10px; }
+.placing .world { cursor: crosshair; }
+#status { min-height: 32px; padding: 8px 10px; border: 1px solid var(--border); border-top: 0; font-size: 12px; background: var(--surface); color: var(--muted); overflow-wrap: anywhere; }
+#status.placing { color: var(--accent); }
+#status.error { color: var(--danger); }
+.bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.output { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+.output-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 9px; border-bottom: 1px solid var(--border); }
+.output-head h2 { margin: 0; white-space: nowrap; }
+.output-head .actions { margin-left: auto; }
+pre { margin: 0; padding: 10px; height: 235px; overflow: auto; font: 11px/1.5 Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#settings { height: auto; max-height: 190px; padding: 0; margin-top: 10px; }
+#logs { list-style: none; margin: 0; padding: 0; height: 235px; overflow: auto; }
+#logs li + li { border-top: 1px solid var(--border); }
+.event-summary { padding: 9px 10px; overflow-wrap: anywhere; }
+.event-summary:hover { background: var(--control); }
+.event-summary:focus-visible { outline-offset: -2px; }
+.event-summary time { color: var(--muted); font: 11px Menlo, Consolas, monospace; margin-right: 8px; }
+.event-state { display: inline-block; min-width: 42px; margin-right: 6px; color: var(--accent); font-weight: 700; text-transform: uppercase; }
+.event-error .event-state { color: var(--danger); }
+.event-message { display: block; margin: 4px 0 0 14px; color: var(--muted); }
+.event-result { height: auto; max-height: 170px; background: var(--inset); border-top: 1px solid var(--border); }
+#emptyLog { margin: 0; padding: 10px; color: var(--muted); font-size: 12px; }
+dialog { background: var(--surface); color: inherit; border: 1px solid var(--border); border-radius: 5px; padding: 20px; width: min(450px, calc(100vw - 28px)); }
+dialog::backdrop { background: #000a; }
+dialog h2 { font-size: 16px; }
+#formError { color: var(--danger); font-size: 12px; }
+details { font-size: 12px; }
+summary { cursor: pointer; }
+fieldset details { margin: 8px 0; }
+fieldset details summary { margin-bottom: 6px; color: var(--muted); }
+textarea { font-family: Menlo, Consolas, monospace; }
+@media (max-width: 850px) { .workspace { grid-template-columns: 210px minmax(0, 1fr); padding: 10px; } .bottom { grid-template-columns: 1fr; } header { flex-wrap: wrap; } }
+@media (max-width: 600px) { .workspace { grid-template-columns: minmax(0, 1fr); } .graph { height: 380px; } header { padding: 10px; } .tabs { padding-left: 10px; } }
+</style>
+</head>
+<body>
+<header><h1>Router playground</h1><div class="actions"><button id="newInstance" class="primary">New instance</button><button id="smokeTest">Run basic tests</button></div></header>
+<nav id="tabs" class="tabs" role="tablist" aria-label="Router instances"></nav>
+<main class="workspace">
+<aside aria-label="Router controls">
+<details class="tool-group" open><summary>Nodes</summary><div class="tool-body">
+<fieldset><legend>New node</legend>
+<label>ID (optional)<input id="customId" placeholder="Auto-generated"></label>
+<div class="pair"><label>Width<input id="nodeWidth" type="number" min="1" value="90"></label><label>Height<input id="nodeHeight" type="number" min="1" value="50"></label></div>
+<label>Position<select id="nodePosition"><option value="canvas">Click on canvas</option><option value="coordinates">Enter coordinates</option></select></label>
+<div id="nodeCoordinates" class="pair" hidden><label>X<input id="nodeX" type="number" value="100"></label><label>Y<input id="nodeY" type="number" value="100"></label></div>
+<button id="addNode" class="primary">Add node</button>
+</fieldset>
+<fieldset><legend>Edit node</legend>
+<label>Selected node<select id="nodeId"></select></label>
+<fieldset id="nodeEdit" disabled>
+<div class="pair"><label>X<input id="moveX" type="number"></label><label>Y<input id="moveY" type="number"></label></div>
+<div class="actions"><button id="moveNode">Move</button><button id="rerouteNode">Reroute</button><button id="deleteNode" class="danger">Delete</button></div>
+</fieldset>
+</fieldset>
+</div></details>
+<details class="tool-group"><summary>Connections</summary><div class="tool-body">
+<fieldset><legend>Node pair</legend>
+<label>From<select id="fromNode"></select></label><label>To<select id="toNode"></select></label>
+<div class="pair"><label>Type<select id="direction"><option value="directed">Directed</option><option value="both">Bidirectional</option></select></label><label>Line width<input id="lineWidth" type="number" min="1" value="2"></label></div>
+<details><summary>Custom line ID / points</summary><label>ID (optional)<input id="customLineId"></label><label>Turn points JSON (optional)<textarea id="turnPoints" rows="3" placeholder="Compute automatically"></textarea></label></details>
+<div class="actions"><button id="connect">Connect</button><button id="query">Query relations</button><button id="deletePair" class="danger">Delete pair</button></div>
+</fieldset>
+<fieldset><legend>Edit connection</legend>
+<label>Selected line<select id="lineId"></select></label>
+<div class="actions"><button id="preview">Preview route</button><button id="rerouteLine">Reroute line</button><button id="deleteLine" class="danger">Delete line</button></div>
+</fieldset>
+</div></details>
+<details class="tool-group"><summary>Instance</summary><div class="tool-body">
+<div class="actions"><button id="closeInstance" class="danger">Close instance</button><button id="exportData">Export data</button></div>
+<pre id="settings"></pre>
+</div></details>
+</aside>
+<section class="right">
+<div class="toolbar"><button id="sample">Load sample</button><button id="rerouteAll">Reroute all</button><button id="pending">Apply pending (0)</button><button id="clear" class="danger">Clear graph</button><span id="counts"></span></div>
+<div id="status" role="status">Ready</div><div id="graphs"></div>
+<div class="bottom">
+<section class="output"><div class="output-head"><h2>Stored data</h2><div class="actions"><select id="dataView" aria-label="Data view"><option value="all">All data</option><option value="node">Selected node</option><option value="line">Selected line</option><option value="last">Last API result</option></select></div></div><pre id="data"></pre></section>
+<section class="output" aria-labelledby="logHeading"><div class="output-head"><h2 id="logHeading">Event log</h2><div class="actions"><button id="clearLog">Clear log</button></div></div><ol id="logs" aria-labelledby="logHeading"></ol><p id="emptyLog" hidden>No events yet.</p></section>
+</div></section>
+</main>
+<dialog id="instanceDialog"><form id="instanceForm">
+<h2>New router instance</h2><label>Name<input id="instanceName" value="Router 1" required></label>
+<label>Algorithm<select id="algorithm"><option value="astar">A*</option><option value="custom">Custom ES module</option></select></label>
+<label id="moduleField" hidden>Module URL<input id="moduleUrl" placeholder="/test/my-algorithm.js"></label>
+<div class="pair"><label>Graph width<input id="graphWidth" type="number" min="100" value="1600" required></label><label>Graph height<input id="graphHeight" type="number" min="100" value="1100" required></label></div>
+<div class="pair"><label>Buffer margin<input id="buffer" type="number" min="0" value="10" required></label><label>Grid size<input id="gridSize" type="number" min="1" value="8" required></label></div>
+<div class="pair"><label>Grid cost<input id="gridCost" type="number" min="0.1" step="any" value="1" required></label><label>Bend penalty<input id="bend" type="number" min="0" value="50" required></label></div>
+<label class="check"><input id="auto" type="checkbox" checked>Auto reroute</label><label class="check"><input id="crossings" type="checkbox" checked>Allow intersections</label><label class="check"><input id="debug" type="checkbox">Debug logging</label>
+<p id="formError" role="alert"></p><div class="actions"><button type="submit" class="primary">Create instance</button><button id="cancelCreate" type="button">Cancel</button></div>
+</form></dialog>
+<script type="module">
+import GraphRouter, { ErrorCode } from '../src/index.js';
+const $ = id => document.getElementById(id);
+const instances = [];
+let active, drag, instanceCounter = 0;
+const eventRows = new WeakMap();
+let latestRenderedEvent;
+const defaults = { algorithm: 'A*', width: 1600, height: 1100, bufferMargin: 10, gridSize: 8, gridCost: 1, bendPenalty: 50, autoUpdateConnLine: true, allowIntersections: true, debug: false };
+
+function record(instance, operation, result, error = false) {
+    instance.lastResult = result;
+    instance.logs.unshift({ time: new Date(), operation, error, message: error ? result.message : '', payload: JSON.stringify(result, null, 2) });
+    instance.logs.length = Math.min(instance.logs.length, 80);
+    instance.message = operation + (error ? ': ' + result.message : '');
+    instance.error = error;
+}
+function perform(operation, callback) {
+    if (!active) return;
+    try { const result = callback(active); record(active, operation, result ?? null); }
+    catch (error) { record(active, operation, { code: error.code || error.name, message: error.message }, true); }
+    render();
+}
+function viewport(instance, x, y) {
+    const rect = instance.graph.getBoundingClientRect();
+    return { x: rect.left + x - instance.graph.scrollLeft, y: rect.top + y - instance.graph.scrollTop };
+}
+function collect(instance, result) {
+    const updates = result?.updatedConnLines;
+    if (Array.isArray(updates)) updates.forEach(id => instance.pending.add(id));
+    else if (updates) Object.keys(updates).forEach(id => instance.pending.delete(id));
+}
+function addLocal(instance, x, y, id, width = 90, height = 50) {
+    const result = instance.router.addNode(4, { ...viewport(instance, x, y), width, height }, id || undefined);
+    collect(instance, result); instance.nodeId = result.nodeId; return result;
+}
+function addConfiguredNode(instance, x, y) {
+    return addLocal(instance, x, y, $('customId').value, Number($('nodeWidth').value), Number($('nodeHeight').value));
+}
+function connectPair(instance, from, to, directed = true, lineWidth = 2, points, customId) {
+    const pair = directed ? { outgoingNodeId: from, incomingNodeId: to } : { firstNodeId: from, secondNodeId: to };
+    const turnPoints = points || instance.router.getConnLinePath(pair);
+    instance.lineId = instance.router.addConnLine({ ...pair, turnPoints, lineWidth }, customId || undefined);
+    return { connLineId: instance.lineId, turnPoints };
+}
+function createInstance(name, config, algorithm) {
+    const graph = document.createElement('div'), world = document.createElement('div');
+    graph.className = 'graph'; graph.id = `graph-${++instanceCounter}`; graph.setAttribute('role', 'tabpanel'); graph.setAttribute('aria-label', name);
+    world.className = 'world'; world.style.width = `${config.width}px`; world.style.height = `${config.height}px`;
+    graph.append(world); $('graphs').append(graph);
+    const options = { graph, bufferMargin: config.bufferMargin, autoUpdateConnLine: config.autoUpdateConnLine, allowIntersections: config.allowIntersections, debug: config.debug };
+    if (algorithm) options.algorithm = algorithm;
+    else Object.assign(options, { gridSize: config.gridSize, gridCost: config.gridCost, bendPenalty: config.bendPenalty });
+    let router;
+    try { router = new GraphRouter(options); } catch (error) { graph.remove(); throw error; }
+    const instance = { id: instanceCounter, name, config, router, graph, world, pending: new Set(), logs: [], elements: new Map(), nodeId: '', lineId: '', from: '', to: '', placing: false, message: 'Ready', lastResult: null };
+    instances.push(instance);
+    graph.onclick = event => {
+        if (active !== instance || !instance.placing || event.target.closest('.node, svg > path')) return;
+        perform('addNode (pointer)', () => {
+            const rect = graph.getBoundingClientRect();
+            const result = addConfiguredNode(instance, event.clientX - rect.left + graph.scrollLeft, event.clientY - rect.top + graph.scrollTop);
+            instance.placing = false; return result;
+        });
+    };
+    activate(instance); record(instance, 'new GraphRouter', config); render(); return instance;
+}
+function activate(instance) {
+    drag = undefined;
+    if (active?.placing) cancelPlacement();
+    active = instance;
+    instances.forEach(item => { item.graph.hidden = item !== instance; }); render();
+}
+function selectOptions(element, records, selected, key, label) {
+    element.replaceChildren(new Option('Select...', ''));
+    records.forEach(item => element.add(new Option(label(item), item[key]))); element.value = selected || '';
+}
+function renderEvent(entry) {
+    if (eventRows.has(entry)) return eventRows.get(entry);
+    const row = document.createElement('li');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    const time = document.createElement('time');
+    const state = document.createElement('span');
+    const result = document.createElement('pre');
+    row.classList.toggle('event-error', entry.error);
+    summary.className = 'event-summary';
+    time.dateTime = entry.time.toISOString();
+    time.textContent = entry.time.toLocaleTimeString();
+    state.className = 'event-state';
+    state.textContent = entry.error ? 'Error' : 'OK';
+    summary.append(time, state, entry.operation);
+    if (entry.message) {
+        const message = document.createElement('span');
+        message.className = 'event-message'; message.textContent = entry.message;
+        summary.append(message);
+    }
+    result.className = 'event-result'; result.textContent = entry.payload;
+    details.append(summary, result); row.append(details);
+    eventRows.set(entry, row);
+    return row;
+}
+function outputs() {
+    if (!active) return;
+    const router = active.router;
+    let data;
+    if ($('dataView').value === 'node') data = active.nodeId ? router.getNode(active.nodeId) : null;
+    else if ($('dataView').value === 'line') data = active.lineId ? router.getConnLine(active.lineId) : null;
+    else if ($('dataView').value === 'last') data = active.lastResult;
+    else data = { nodeList: router.nodeList, connLineList: router.connLineList, nodeIdCounter: router.nodeIdCounter, connLineIdCounter: router.connLineIdCounter };
+    $('data').textContent = JSON.stringify(data, (key, value) => value instanceof Set ? [...value] : value, 2);
+    if (latestRenderedEvent !== active.logs[0]) {
+        latestRenderedEvent = active.logs[0];
+        $('logs').replaceChildren(...active.logs.map(renderEvent));
+    }
+    $('emptyLog').hidden = active.logs.length > 0;
+    $('logs').hidden = !active.logs.length;
+    $('status').textContent = active.message;
+    $('status').classList.toggle('error', !!active.error);
+    $('status').classList.toggle('placing', active.placing);
+}
+function render() {
+    $('tabs').replaceChildren();
+    instances.forEach(instance => {
+        const button = document.createElement('button'); button.textContent = instance.name;
+        button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(instance === active)); button.setAttribute('aria-controls', instance.graph.id);
+        button.onclick = () => activate(instance); $('tabs').append(button);
+    });
+    if (!active) return;
+    const instance = active, router = instance.router, nodes = router.getAllNodes(), lines = router.getAllConnLines();
+    if (!router.nodeList[instance.nodeId]) instance.nodeId = '';
+    if (!router.connLineList[instance.lineId]) instance.lineId = '';
+    for (const id of instance.pending) if (!router.connLineList[id]) instance.pending.delete(id);
+    selectOptions($('nodeId'), nodes, instance.nodeId, 'nodeId', node => node.nodeId);
+    const selectedNode = nodes.find(node => node.nodeId === instance.nodeId);
+    $('nodeEdit').disabled = !selectedNode;
+    $('moveX').value = selectedNode?.x ?? '';
+    $('moveY').value = selectedNode?.y ?? '';
+    selectOptions($('fromNode'), nodes, instance.from, 'nodeId', node => node.nodeId);
+    selectOptions($('toNode'), nodes, instance.to, 'nodeId', node => node.nodeId);
+    selectOptions($('lineId'), lines, instance.lineId, 'connLineId', line => `${line.firstNodeId.replace('Routernode-', '')} ${line.isUniDirectional ? '->' : '<->'} ${line.secondNodeId.replace('Routernode-', '')} / ${line.connLineId.split('-').at(-1)}`);
+    $('counts').textContent = `${nodes.length} nodes / ${lines.length} lines`; $('settings').textContent = JSON.stringify(instance.config, null, 2);
+    $('addNode').textContent = instance.placing ? 'Cancel placement' : 'Add node'; $('pending').textContent = `Apply pending (${instance.pending.size})`;
+    instance.graph.classList.toggle('placing', instance.placing);
+    for (const [id, element] of instance.elements) if (!router.nodeList[id]) { element.remove(); instance.elements.delete(id); }
+    instance.world.querySelector('svg')?.remove();
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    for (const line of lines) {
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', line.turnPoints.map((point, index) => `${index ? 'L' : 'M'}${point.x},${point.y}`).join(' '));
+        path.style.strokeWidth = String(line.connLineId === instance.lineId ? Math.max(4, line.lineWidth) : line.lineWidth);
+        path.classList.toggle('selected', line.connLineId === instance.lineId); path.classList.toggle('pending', instance.pending.has(line.connLineId));
+        path.onclick = event => { event.stopPropagation(); instance.lineId = line.connLineId; $('dataView').value = 'line'; render(); }; svg.append(path);
+    }
+    instance.world.prepend(svg);
+    for (const node of nodes) {
+        let element = instance.elements.get(node.nodeId);
+        if (!element) {
+            element = document.createElement('button'); element.className = 'node'; element.append(document.createElement('span'), document.createElement('small'));
+            element.setAttribute('aria-label', node.nodeId);
+            element.onpointerdown = event => {
+                if (event.button !== 0) return;
+                event.stopPropagation(); const rect = element.getBoundingClientRect();
+                drag = { instance, nodeId: node.nodeId, pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top, x: event.clientX, y: event.clientY, moved: false, error: null };
+                element.setPointerCapture(event.pointerId);
+            };
+            element.onclick = event => {
+                event.stopPropagation(); instance.nodeId = node.nodeId;
+                if (event.shiftKey) instance.to = node.nodeId; else instance.from = node.nodeId;
+                $('dataView').value = 'node'; render();
+            };
+            instance.elements.set(node.nodeId, element); instance.world.append(element);
+        }
+        Object.assign(element.style, { left: `${node.x}px`, top: `${node.y}px`, width: `${node.width}px`, height: `${node.height}px` });
+        element.classList.toggle('selected', node.nodeId === instance.nodeId);
+        element.firstChild.textContent = node.nodeId.replace('Routernode-', ''); element.lastChild.textContent = `${Math.round(node.x)}, ${Math.round(node.y)}`;
+    }
+    outputs();
+}
+window.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) < 3 && !drag.moved) return;
+    drag.moved = true; const instance = drag.instance;
+    try {
+        drag.result = instance.router.updateNodePosition(drag.nodeId, event.clientX - drag.offsetX, event.clientY - drag.offsetY);
+        collect(instance, drag.result); instance.nodeId = drag.nodeId; instance.message = `Moving ${drag.nodeId}`; instance.error = false; drag.error = null;
+    } catch (error) { drag.error = { code: error.code || error.name, message: error.message }; instance.message = `${drag.error.code}: ${error.message}`; instance.error = true; }
+    render();
+});
+function endDrag(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (drag.moved) record(drag.instance, 'updateNodePosition (drag)', drag.error || drag.result, !!drag.error);
+    drag = undefined; outputs();
+}
+window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
+const on = (id, operation, callback) => { $(id).onclick = () => perform(operation, callback); };
+on('moveNode', 'updateNodePosition', instance => { const point = viewport(instance, Number($('moveX').value), Number($('moveY').value)); const result = instance.router.updateNodePosition(instance.nodeId, point.x, point.y); collect(instance, result); return result; });
+on('deleteNode', 'removeNode', instance => instance.router.removeNode(instance.nodeId));
+on('connect', 'getConnLinePath / addConnLine', instance => connectPair(instance, $('fromNode').value, $('toNode').value, $('direction').value === 'directed', Number($('lineWidth').value), $('turnPoints').value.trim() ? JSON.parse($('turnPoints').value) : undefined, $('customLineId').value));
+on('query', 'relations', instance => ({ haveRelation: instance.router.haveRelation($('fromNode').value, $('toNode').value), relations: instance.router.getAllRelations($('fromNode').value), ...(instance.lineId ? { relatedNodes: instance.router.getRelatedNodes(instance.lineId) } : {}) }));
+on('deletePair', 'removeConnLine (pair)', instance => instance.router.removeConnLine({ nodeId1: $('fromNode').value, nodeId2: $('toNode').value }));
+on('deleteLine', 'removeConnLine', instance => instance.router.removeConnLine({ connLineId: instance.lineId }));
+on('preview', 'updateConnLine (preview only)', instance => instance.router.updateConnLine(instance.lineId, false));
+on('rerouteLine', 'updateConnLine', instance => { const result = instance.router.updateConnLine(instance.lineId); instance.pending.delete(instance.lineId); return result; });
+on('rerouteNode', 'updateNodeConnLine', instance => { const result = instance.router.updateNodeConnLine(instance.nodeId); Object.keys(result).forEach(id => instance.pending.delete(id)); return result; });
+on('rerouteAll', 'updateConnLineList', instance => { const result = instance.router.updateConnLineList(instance.router.getAllConnLines().map(line => line.connLineId)); instance.pending.clear(); return result; });
+on('pending', 'updateConnLineList (pending)', instance => { const result = instance.router.updateConnLineList([...instance.pending]); instance.pending.clear(); return result; });
+on('clear', 'clearRouter', instance => { instance.router.clearRouter(); instance.pending.clear(); });
+on('sample', 'load sample', instance => {
+    instance.router.clearRouter(); instance.pending.clear(); instance.graph.scrollTo(0, 0);
+    const a = addLocal(instance, 60, 180, 'A').nodeId, b = addLocal(instance, 520, 180, 'B').nodeId, blocker = addLocal(instance, 300, 60, 'Blocker').nodeId;
+    connectPair(instance, a, b); instance.nodeId = blocker; instance.from = a; instance.to = b;
+    return { nodes: instance.router.getAllNodes(), lines: instance.router.getAllConnLines() };
+});
+function cancelPlacement() {
+    active.placing = false; active.message = 'Ready'; active.error = false;
+}
+$('nodePosition').onchange = () => {
+    $('nodeCoordinates').hidden = $('nodePosition').value !== 'coordinates';
+    if (active.placing) { cancelPlacement(); render(); }
+};
+$('addNode').onclick = () => {
+    if ($('nodePosition').value === 'coordinates') {
+        perform('addNode (coordinates)', instance => addConfiguredNode(instance, Number($('nodeX').value), Number($('nodeY').value)));
+        return;
+    }
+    if (active.placing) cancelPlacement();
+    else {
+        active.placing = true; active.message = 'Click the canvas to set the node position.'; active.error = false;
+        if (window.matchMedia('(max-width: 600px)').matches) $('status').scrollIntoView({ block: 'start' });
+    }
+    render();
+};
+window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && active?.placing && !$('instanceDialog').open) { cancelPlacement(); render(); }
+});
+$('nodeId').onchange = () => { active.nodeId = $('nodeId').value; $('dataView').value = 'node'; render(); };
+$('lineId').onchange = () => { active.lineId = $('lineId').value; $('dataView').value = 'line'; render(); };
+for (const id of ['fromNode', 'toNode']) $(id).onchange = () => { active.from = $('fromNode').value; active.to = $('toNode').value; };
+$('dataView').onchange = outputs; $('clearLog').onclick = () => { active.logs = []; outputs(); };
+$('exportData').onclick = () => {
+    const blob = new Blob([JSON.stringify({ config: active.config, nodes: active.router.getAllNodes(), connLines: active.router.getAllConnLines() }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = `${active.name.replace(/[^a-z0-9_-]/gi, '_')}.json`; link.click(); URL.revokeObjectURL(url);
+};
+$('closeInstance').onclick = () => {
+    if (instances.length === 1) { active.message = 'Create another instance before closing this one.'; outputs(); return; }
+    const index = instances.indexOf(active); active.graph.remove(); instances.splice(index, 1); activate(instances[Math.min(index, instances.length - 1)]);
+};
+$('newInstance').onclick = () => { $('instanceName').value = `Router ${instanceCounter + 1}`; $('formError').textContent = ''; $('instanceDialog').showModal(); };
+$('cancelCreate').onclick = () => $('instanceDialog').close();
+$('algorithm').onchange = () => { const custom = $('algorithm').value === 'custom'; $('moduleField').hidden = !custom; $('moduleUrl').required = custom; for (const id of ['gridSize', 'gridCost', 'bend']) $(id).disabled = custom; };
+$('instanceForm').onsubmit = async event => {
+    event.preventDefault();
+    try {
+        const config = { algorithm: $('algorithm').value === 'astar' ? 'A*' : $('moduleUrl').value, width: Number($('graphWidth').value), height: Number($('graphHeight').value), bufferMargin: Number($('buffer').value), gridSize: Number($('gridSize').value), gridCost: Number($('gridCost').value), bendPenalty: Number($('bend').value), autoUpdateConnLine: $('auto').checked, allowIntersections: $('crossings').checked, debug: $('debug').checked };
+        let algorithm;
+        if ($('algorithm').value === 'custom') {
+            const module = await import(new URL($('moduleUrl').value, location.href).href), exported = module.default;
+            algorithm = typeof exported === 'function' ? new exported() : exported;
+            if (!algorithm || typeof algorithm.findPath !== 'function') throw new Error('Module default export must provide findPath(problem).');
+            delete config.gridSize; delete config.gridCost; delete config.bendPenalty;
+        }
+        createInstance($('instanceName').value, config, algorithm); $('instanceDialog').close();
+    } catch (error) { $('formError').textContent = error.message; }
+};
+$('smokeTest').onclick = () => {
+    const test = createInstance(`Tests ${instanceCounter + 1}`, { ...defaults, width: 1200, height: 900 });
+    const checks = [], router = test.router;
+    const assert = (condition, message) => { if (!condition) throw new Error(message); };
+    const check = (name, callback) => { try { callback(); checks.push({ name, pass: true }); } catch (error) { checks.push({ name, pass: false, message: error.message }); } };
+    let a, b, blocker, line;
+    check('Add nodes and centered orthogonal connection', () => {
+        a = addLocal(test, 60, 180, 'A').nodeId; b = addLocal(test, 520, 180, 'B').nodeId; blocker = addLocal(test, 300, 60, 'Blocker').nodeId; line = connectPair(test, a, b).connLineId;
+        const points = router.getConnLine(line).turnPoints;
+        assert(points[0].x === 105 && points.at(-1).x === 565 && points[0].y === 205 && points.at(-1).y === 205, 'Wrong endpoints');
+        assert(points.slice(1).every((point, index) => point.x === points[index].x || point.y === points[index].y), 'Diagonal segment');
+    });
+    check('Obstacle movement reroutes line', () => { const before = JSON.stringify(router.getConnLine(line).turnPoints), point = viewport(test, 300, 180); router.updateNodePosition(blocker, point.x, point.y); assert(before !== JSON.stringify(router.getConnLine(line).turnPoints), 'Route unchanged'); });
+    check('Overlap rejected without moving node', () => {
+        const before = router.getNode(blocker), point = viewport(test, 60, 180); let error;
+        try { router.updateNodePosition(blocker, point.x, point.y); } catch (caught) { error = caught; }
+        assert(error?.code === ErrorCode.NODE_OVERLAP, 'Wrong error'); assert(router.getNode(blocker).x === before.x, 'State changed');
+    });
+    check('Scroll coordinates', () => { test.graph.scrollLeft = 100; test.graph.scrollTop = 100; const id = addLocal(test, 900, 700, 'Scrolled').nodeId; assert(router.getNode(id).x === 900 && router.getNode(id).y === 700, 'Wrong local position'); test.graph.scrollTo(0, 0); });
+    check('Relations and copied readers', () => { assert(router.haveRelation(a, b) && router.getRelatedNodes(line).incomingNodeId === b, 'Wrong relation'); const copy = router.getConnLine(line); copy.turnPoints[0].x = -1; assert(router.getConnLine(line).turnPoints[0].x !== -1, 'Reader leaked mutable state'); });
+    check('Manual reroute returns ids', () => { router.autoUpdateConnLine = false; const point = viewport(test, 520, 280), result = router.updateNodePosition(b, point.x, point.y); assert(Array.isArray(result.updatedConnLines) && result.updatedConnLines.includes(line), 'Expected id array'); router.updateConnLineList(result.updatedConnLines); router.autoUpdateConnLine = true; });
+    check('Delete line and node', () => { router.removeConnLine({ connLineId: line }); assert(!router.haveRelation(a, b), 'Relation remains'); router.removeNode(blocker); assert(!router.nodeList[blocker], 'Node remains'); });
+    const failed = checks.filter(check => !check.pass).length;
+    record(test, `${checks.length - failed}/${checks.length} basic tests passed`, checks, failed > 0); $('dataView').value = 'last'; render();
+};
+createInstance('Router 1', { ...defaults });
+</script>
+</body>
+</html>

@@ -45,4 +45,5 @@ Full reference (constructor options, every method, canvas and DOM setup, custom 
 ## Development
 
 - `npm test` runs the test suite (Node's built-in test runner).
+- Serve the repository root over HTTP and open [test/playground.html](test/playground.html) for the multi-instance browser playground and its basic test button. Custom algorithm modules must default-export an instance or class with `findPath(problem)`.
 - Source layout: `src/core` (router and state), `src/algorithms` (routing algorithms and the plug-in contract), `src/utils`.
